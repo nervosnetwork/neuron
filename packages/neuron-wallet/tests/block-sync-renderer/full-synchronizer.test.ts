@@ -421,7 +421,8 @@ describe('unit tests for IndexerConnector', () => {
 
         it('logs the error without emitting a block tip', () => {
           expect(stubbedLoggerErrorFn).toHaveBeenCalledWith(
-            'Full synchronization iteration failed; retrying in 5 seconds: SQLITE_BUSY: database is locked'
+            'Full synchronization iteration failed; retrying in 5 seconds:',
+            sqliteBusyError
           )
           expect(tipObserver).toHaveBeenCalledTimes(0)
         })
@@ -441,6 +442,33 @@ describe('unit tests for IndexerConnector', () => {
             })
           })
         })
+      })
+
+      it.each([undefined, 'indexer unavailable'])('recovers when the indexer rejects with %p', async rejection => {
+        const tipObserver = jest.fn()
+        indexerConnector.blockTipsSubject.subscribe(tipObserver)
+        stubbedTipFn.mockRejectedValueOnce(rejection).mockResolvedValue(fakeTip1)
+        stubbedUpsertTxHashesFn.mockResolvedValue([])
+        stubbedNextUnprocessedTxsGroupedByBlockNumberFn.mockResolvedValue([])
+        stubbedNextUnprocessedBlock.mockResolvedValue(undefined)
+
+        await connectIndexer(indexerConnector)
+
+        expect(stubbedLoggerErrorFn).toHaveBeenCalledWith(
+          'Full synchronization iteration failed; retrying in 5 seconds:',
+          rejection
+        )
+        expect(tipObserver).not.toHaveBeenCalled()
+
+        jest.advanceTimersByTime(4999)
+        await flushPromises()
+        expect(stubbedTipFn).toHaveBeenCalledTimes(1)
+
+        jest.advanceTimersByTime(1)
+        await flushPromises()
+        expect(stubbedTipFn).toHaveBeenCalledTimes(2)
+        expect(tipObserver).toHaveBeenCalledTimes(1)
+        expect(tipObserver).toHaveBeenCalledWith({ cacheTipNumber: 1, indexerTipNumber: 1 })
       })
     })
   })

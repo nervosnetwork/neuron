@@ -34,12 +34,12 @@ export default class FullSynchronizer extends Synchronizer {
           const indexerTipBlock = await this.indexer.tip()
           await this.synchronize(indexerTipBlock)
         } catch (error) {
-          logger.error(`Full synchronization iteration failed; retrying in 5 seconds: ${error.message}`)
+          logger.error('Full synchronization iteration failed; retrying in 5 seconds:', error)
         }
         await CommonUtils.sleep(5000)
       }
     } catch (error) {
-      logger.error(`Failed to initialize full synchronization: ${error.message}`)
+      logger.error('Failed to initialize full synchronization:', error)
     }
   }
 

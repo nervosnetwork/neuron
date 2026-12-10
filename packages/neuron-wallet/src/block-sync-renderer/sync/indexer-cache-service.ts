@@ -212,7 +212,10 @@ export default class IndexerCacheService {
     fetchBlockDetailsQueue.push(newTxHashes)
 
     await new Promise<void>((resolve, reject) => {
-      fetchBlockDetailsQueue.error(reject)
+      fetchBlockDetailsQueue.error(error => {
+        fetchBlockDetailsQueue.kill()
+        reject(error)
+      })
       fetchBlockDetailsQueue.drain(resolve)
     })
 
