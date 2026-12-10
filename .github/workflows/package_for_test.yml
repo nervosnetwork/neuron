@@ -6,8 +6,32 @@ on:
   push:
 
 jobs:
+  gate:
+    name: Check /package command
+    if: ${{ github.event_name == 'issue_comment' && github.event.issue.pull_request }}
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        uses: actions/github-script@v8
+        env:
+          BODY: ${{ github.event.comment.body }}
+          ASSOC: ${{ github.event.comment.author_association }}
+        with:
+          script: |
+            const okUser = ['OWNER', 'COLLABORATOR', 'MEMBER'].includes(process.env.ASSOC)
+            const firstLine =
+              (process.env.BODY || '')
+                .split(/\r?\n/)
+                .map(line => line.trim())
+                .find(Boolean) || ''
+            const isCommand = firstLine === '/package' || firstLine.startsWith('/package ')
+            core.setOutput('run', String(okUser && isCommand))
+
   packaging:
-    if: ${{ (github.event_name == 'issue_comment' && github.event.issue.pull_request && startsWith(github.event.comment.body, '/package') && contains(fromJSON('["OWNER", "COLLABORATOR"]'), github.event.comment.author_association)) || github.event_name == 'push' }}
+    needs: gate
+    if: ${{ always() && (github.event_name == 'push' || needs.gate.outputs.run == 'true') }}
 
     strategy:
       matrix:
