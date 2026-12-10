@@ -1,3 +1,32 @@
+# 0.210.0 (2026-12-10)
+
+### CKB Node & Light Client
+
+- [CKB@v0.210.0](https://github.com/nervosnetwork/ckb/releases/tag/v0.210.0) was released on Sep. 17th, 2026. This version of CKB node is now bundled and preconfigured in Neuron.
+- [CKB Light Client@v0.5.4](https://github.com/nervosnetwork/ckb-light-client/releases/tag/v0.5.4) was released on Jan. 2nd, 2026. This version of CKB Light Client is now bundled and preconfigured in Neuron.
+
+---
+
+## New features
+
+- #3370: Identify and prompt for multisig transactions.(@devchenyan)
+- #3394: Optimize receive address handling for hardware wallets.(@devchenyan)
+- #3498: Detect a missing Microsoft Visual C++ Redistributable and show Windows users how to install it.(@chenyukang)
+
+## Bug fixes
+
+- #3365: Fix issues found in the v0.201.0 release regression testing.(@devchenyan)
+- #3382: Allow changing the data path of a mainnet full node.(@devchenyan)
+- #3402: Support Ledger Nano S+.(@walker27)
+- #3446: Correct CKB compatibility version checks for custom networks.(@walker27)
+- #3482: Build Linux AppImages with a static runtime so they no longer require host `libfuse2`.(@eval-exec)
+- #3505: Wait for release assets to finish downloading before packaging.(@wangjingshuiku)
+- #3506: Sign Windows builds with SSL.com.(@jiangxianliang007)
+- #3510: Update the external support email address.(@jiangxianliang007)
+- #3511: Preserve SSL.com signing arguments and supply sandbox configuration.(@chenyukang)
+
+**Full Changelog**: https://github.com/nervosnetwork/neuron/compare/v0.204.1...v0.210.0
+
 # 0.204.1 (2026-04-10)
 
 ### CKB Node & Light Client
