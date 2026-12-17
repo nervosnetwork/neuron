@@ -1,6 +1,7 @@
 import type Transaction from '../../models/chain/transaction'
 import WitnessArgs from '../../models/chain/witness-args'
 import { serializeWitnessArgs } from '../../utils/serialization'
+import { getExtraWitnesses, mergeSignedWitnesses, parseWitnessArgs } from '../../utils/witness'
 import AddressService from '../../services/addresses'
 import TransactionSender from '../../services/transaction-sender'
 import Multisig from '../../models/multisig'
@@ -33,7 +34,7 @@ export abstract class Hardware {
     const witnessSigningEntries = tx.inputs.slice(0, skipLastInputs ? -1 : tx.inputs.length).map((input, index) => {
       const lockArgs: string = input.lock!.args!
       const wit: WitnessArgs | string = tx.witnesses[index]
-      const witnessArgs: WitnessArgs = wit instanceof WitnessArgs ? wit : WitnessArgs.generateEmpty()
+      const witnessArgs: WitnessArgs = parseWitnessArgs(wit)
       return {
         witnessArgs,
         lockHash: input.lockHash!,
@@ -41,6 +42,9 @@ export abstract class Hardware {
         lockArgs,
       }
     })
+
+    // Witnesses beyond the inputs are covered by the sighash and must be included when signing
+    const extraWitnesses = getExtraWitnesses(tx)
 
     const isMultisig =
       tx.inputs.length === 1 && tx.inputs[0].lock!.args.length === TransactionSender.MULTISIGN_ARGS_LENGTH
@@ -95,12 +99,14 @@ export abstract class Hardware {
           serializedWitnesses,
           txHash,
           serializedMultiSign,
-          wallet
+          wallet,
+          1,
+          extraWitnesses
         )
         const signature = await this.signTransaction(
           walletID,
           tx,
-          witnesses.map(w => (typeof w === 'string' ? w : serializeWitnessArgs(w.toSDK()))),
+          witnesses.map(w => (typeof w === 'string' ? w : serializeWitnessArgs(w.toSDK()))).concat(extraWitnesses),
           path
         )
         const wit = witnesses[0] as WitnessArgs
@@ -118,17 +124,28 @@ export abstract class Hardware {
           }
           return serializeWitnessArgs(args.toSDK())
         })
-        const signature = await this.signTransaction(walletID, tx, serializedWitnesses, path, context)
-        const witnessEntry = witnessSigningEntries.find(w => w.lockHash === lockHash)!
-        witnessEntry.witness = serializeWitnessArgs({
-          lock: '0x' + signature,
-          inputType: witnessEntry.witnessArgs.inputType ?? '',
-          outputType: '',
+        const signature = await this.signTransaction(
+          walletID,
+          tx,
+          serializedWitnesses.concat(extraWitnesses),
+          path,
+          context
+        )
+        witnessesArgs.forEach((entry, i) => {
+          if (i === 0) {
+            entry.witness = serializeWitnessArgs({
+              lock: '0x' + signature,
+              inputType: entry.witnessArgs.inputType ?? '',
+              outputType: '',
+            })
+          } else {
+            entry.witness = serializedWitnesses[i]
+          }
         })
       }
     }
 
-    tx.witnesses = witnessSigningEntries.map(w => w.witness || '0x')
+    tx.witnesses = mergeSignedWitnesses(tx.witnesses, witnessSigningEntries)
     tx.hash = txHash
 
     return tx

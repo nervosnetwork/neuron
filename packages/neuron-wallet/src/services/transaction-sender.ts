@@ -20,6 +20,7 @@ import Multisig from '../models/multisig'
 import Blake2b from '../models/blake2b'
 import logger from '../utils/logger'
 import { signWitnesses } from '../utils/signWitnesses'
+import { getExtraWitnesses, mergeSignedWitnesses, parseWitnessArgs } from '../utils/witness'
 import { bytes, Uint64LE } from '@ckb-lumos/lumos/codec'
 import SystemScriptInfo from '../models/system-script-info'
 import AddressParser from '../models/address-parser'
@@ -146,6 +147,9 @@ export default class TransactionSender {
       }
     }
 
+    // Witnesses beyond the inputs are covered by the sighash and must be included when signing
+    const extraWitnesses = getExtraWitnesses(tx)
+
     // Only one multi sign input now.
     const isMultisig =
       tx.inputs.length === 1 && tx.inputs[0].lock!.args.length === TransactionSender.MULTISIGN_ARGS_LENGTH
@@ -184,7 +188,7 @@ export default class TransactionSender {
       .map((input: Input, index: number) => {
         const lockArgs: string = input.lock!.args!
         const wit: WitnessArgs | string = tx.witnesses[index]
-        const witnessArgs: WitnessArgs = wit instanceof WitnessArgs ? wit : WitnessArgs.generateEmpty()
+        const witnessArgs: WitnessArgs = parseWitnessArgs(wit)
         return {
           // TODO: fill in required DAO's type witness here
           witnessArgs,
@@ -258,7 +262,9 @@ export default class TransactionSender {
           serializedWitnesses,
           txHash,
           serializedMultisig,
-          wallet
+          wallet,
+          1,
+          extraWitnesses
         )
         const wit = signed[0] as WitnessArgs
         wit.lock = serializedMultisig + wit.lock!.slice(2)
@@ -273,6 +279,7 @@ export default class TransactionSender {
             }
             return wit.toSDK()
           }),
+          extraWitnesses,
         })
       }
 
@@ -281,7 +288,7 @@ export default class TransactionSender {
       }
     }
 
-    tx.witnesses = witnessSigningEntries.map(w => w.witness)
+    tx.witnesses = mergeSignedWitnesses(tx.witnesses, witnessSigningEntries)
     tx.hash = txHash
 
     return tx
@@ -297,6 +304,7 @@ export default class TransactionSender {
     const wallet = this.walletService.get(walletID)
     const tx = Transaction.fromObject(transaction)
     const txHash: string = tx.computeHash()
+    const extraWitnesses = getExtraWitnesses(tx)
     const addressInfos = await this.getAddressInfos(walletID)
     const paths = addressInfos.map(info => info.path)
     let device: Hardware | undefined
@@ -346,7 +354,7 @@ export default class TransactionSender {
     const witnessSigningEntries: SignInfo[] = tx.inputs.map((input: Input, index: number) => {
       const lockArgs: string = input.lock!.args!
       const wit: WitnessArgs | string = tx.witnesses[index]
-      const witnessArgs: WitnessArgs = wit instanceof WitnessArgs ? wit : WitnessArgs.generateEmpty()
+      const witnessArgs: WitnessArgs = parseWitnessArgs(wit)
       return {
         witnessArgs,
         lockHash: input.lockHash!,
@@ -409,14 +417,15 @@ export default class TransactionSender {
         txHash,
         serializedMultiSign,
         wallet,
-        multisigConfig.m
+        multisigConfig.m,
+        extraWitnesses
       )
       const wit = witnesses[0] as WitnessArgs
       if (wallet.isHardware()) {
         wit.lock = await device!.signTransaction(
           walletID,
           tx,
-          witnesses.map(w => (typeof w === 'string' ? w : serializeWitnessArgs(w.toSDK()))),
+          witnesses.map(w => (typeof w === 'string' ? w : serializeWitnessArgs(w.toSDK()))).concat(extraWitnesses),
           privateKey!,
           context
         )
@@ -440,7 +449,7 @@ export default class TransactionSender {
         witnessesArgs[i].witness = witnesses[i] as string
       }
     }
-    tx.witnesses = witnessSigningEntries.map(w => w.witness)
+    tx.witnesses = mergeSignedWitnesses(tx.witnesses, witnessSigningEntries)
     tx.hash = txHash
 
     return tx
@@ -452,7 +461,8 @@ export default class TransactionSender {
     txHash: string,
     serializedMultiSign: string,
     wallet: Wallet,
-    m: number = 1
+    m: number = 1,
+    extraWitnesses: string[] = []
   ) {
     const firstWitness = witnesses[0]
     if (typeof firstWitness === 'string') {
@@ -473,6 +483,13 @@ export default class TransactionSender {
 
     restWitnesses.forEach(w => {
       const wit: string = typeof w === 'string' ? w : serializeWitnessArgs(w.toSDK())
+      const byteLength = bytes.bytify(wit).byteLength
+      blake2b.update(bytes.hexify(Uint64LE.pack(`0x${byteLength.toString(16)}`)))
+      blake2b.update(wit)
+    })
+
+    // Witnesses not covered by inputs are also part of the sighash
+    extraWitnesses.forEach(wit => {
       const byteLength = bytes.bytify(wit).byteLength
       blake2b.update(bytes.hexify(Uint64LE.pack(`0x${byteLength.toString(16)}`)))
       blake2b.update(wit)
