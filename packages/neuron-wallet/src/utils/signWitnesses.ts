@@ -8,10 +8,12 @@ type StructuredWitness = CKBComponents.WitnessArgs | CKBComponents.Witness
 // https://github.com/nervosnetwork/ckb-system-scripts/wiki/How-to-sign-transaction#signing
 export const signWitnesses = ({
   witnesses,
+  extraWitnesses = [],
   transactionHash,
   privateKey,
 }: {
   witnesses: StructuredWitness[]
+  extraWitnesses?: StructuredWitness[]
   transactionHash: string
   privateKey: string
 }): StructuredWitness[] => {
@@ -35,6 +37,12 @@ export const signWitnesses = ({
   hasher.update(serializedEmptyWitnessBytes)
 
   witnesses.slice(1).forEach(witness => {
+    const witnessBytes = bytes.bytify(typeof witness === 'string' ? witness : serializeWitnessArgs(witness))
+    hasher.update(Uint64LE.pack(witnessBytes.byteLength))
+    hasher.update(witnessBytes)
+  })
+  // Witnesses not covered by inputs are also part of the sighash
+  extraWitnesses.forEach(witness => {
     const witnessBytes = bytes.bytify(typeof witness === 'string' ? witness : serializeWitnessArgs(witness))
     hasher.update(Uint64LE.pack(witnessBytes.byteLength))
     hasher.update(witnessBytes)

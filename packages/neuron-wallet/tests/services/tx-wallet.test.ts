@@ -24,6 +24,29 @@ describe('sign witness', () => {
     })
     expect(newWitness).toEqual(expectedData)
   })
+
+  it('includes extra witnesses in the signature', () => {
+    const withoutExtra = signWitnesses({
+      privateKey,
+      witnesses: [witness],
+      transactionHash: txHash,
+    })
+    const withExtra = signWitnesses({
+      privateKey,
+      witnesses: [witness],
+      extraWitnesses: ['0xdeadbeef'],
+      transactionHash: txHash,
+    })
+    expect(withExtra[0]).not.toEqual(withoutExtra[0])
+    expect(withExtra[0]).toEqual(
+      signWitnesses({
+        privateKey,
+        witnesses: [witness],
+        extraWitnesses: ['0xdeadbeef'],
+        transactionHash: txHash,
+      })[0]
+    )
+  })
 })
 
 describe('get keys with paths', () => {
