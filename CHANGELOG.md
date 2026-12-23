@@ -1,3 +1,18 @@
+# 0.210.1 (2026-12-23)
+
+### CKB Node & Light Client
+
+- [CKB@v0.210.0](https://github.com/nervosnetwork/ckb/releases/tag/v0.210.0) was released on Sep. 17th, 2026. This version of CKB node is now bundled and preconfigured in Neuron.
+- [CKB Light Client@v0.5.4](https://github.com/nervosnetwork/ckb-light-client/releases/tag/v0.5.4) was released on Jan. 2nd, 2026. This version of CKB Light Client is now bundled and preconfigured in Neuron.
+
+---
+
+## Bug fixes
+
+- Fix missing bundled `ckb.exe` in the Windows installer by replacing the `unzip` dependency in `scripts/download-ckb.sh` with a cross-platform zip extractor, failing fast on missing binaries, and pinning both test and release Windows CI runners to `windows-2025`.
+
+**Full Changelog**: https://github.com/nervosnetwork/neuron/compare/v0.210.0...v0.210.1
+
 # 0.210.0 (2026-12-10)
 
 ### CKB Node & Light Client
