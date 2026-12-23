@@ -39,7 +39,7 @@ jobs:
         os:
           - macos-15-intel
           - ubuntu-latest
-          - windows-2022
+          - windows-2025
 
     runs-on: ${{ matrix.os }}
 
@@ -154,9 +154,15 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           bash ./scripts/download-ckb.sh win
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "packages/neuron-wallet/bin/win/ckb.exe")) { throw "Missing packages/neuron-wallet/bin/win/ckb.exe" }
+          if (-not (Test-Path "packages/neuron-wallet/bin/win/ckb-light-client.exe")) { throw "Missing packages/neuron-wallet/bin/win/ckb-light-client.exe" }
           yarn build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           bash ./scripts/copy-ui-files.sh
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           bash ./scripts/package-for-test.sh win
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
