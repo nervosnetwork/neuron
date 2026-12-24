@@ -176,6 +176,22 @@ describe('indexer cache service', () => {
   })
 
   describe('#upsertTxHashes', () => {
+    it('discards pending RPC requests after a failure and can fetch them on retry', async () => {
+      const firstHash = fakeTx1.transaction.hash
+      const secondHash = fakeTx2.transaction.hash
+      const hashes = [firstHash, secondHash]
+      const error = new Error('Failed to fetch transaction')
+      mockGetTransactionHashes([{ lock: formattedDefaultLockScript, hashes }])
+      stubbedGetTransactionFn.mockRejectedValueOnce(error).mockResolvedValueOnce(fakeTx1).mockResolvedValueOnce(fakeTx2)
+      stubbedGetHeaderFn.mockResolvedValueOnce(fakeBlock1).mockResolvedValueOnce(fakeBlock2)
+
+      await expect(indexerCacheService.upsertTxHashes()).rejects.toBe(error)
+      expect(stubbedGetTransactionFn.mock.calls).toEqual([[firstHash]])
+
+      await expect(indexerCacheService.upsertTxHashes()).resolves.toEqual(hashes)
+      expect(stubbedGetTransactionFn.mock.calls).toEqual([[firstHash], [firstHash], [secondHash]])
+    })
+
     describe('with existing tx hashes from indexer', () => {
       let newTxHashes: any
       const initHashes = [fakeTx1.transaction.hash, fakeTx3.transaction.hash]
