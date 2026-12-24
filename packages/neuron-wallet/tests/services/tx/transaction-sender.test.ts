@@ -1,6 +1,7 @@
 import { dialog } from 'electron'
 import { CKBComponents } from '@ckb-lumos/lumos/rpc'
-import { bytes } from '@ckb-lumos/lumos/codec'
+import { bytes, Uint64LE } from '@ckb-lumos/lumos/codec'
+import { CKBHasher } from '@ckb-lumos/lumos/utils'
 import 'dotenv/config'
 
 const stubbedRPCServiceConstructor = jest.fn()
@@ -115,6 +116,7 @@ jest.mock('../../../src/models/system-script-info', () => {
   return {
     ...originalModule.default,
     isSecpScript: originalModule.default.isSecpScript,
+    isMultiSignCodeHash: originalModule.default.isMultiSignCodeHash,
     generateDaoScript: originalModule.default.generateDaoScript,
     generateSecpScript: originalModule.default.generateSecpScript,
     generateMultiSignScript: originalModule.default.generateMultiSignScript,
@@ -407,6 +409,63 @@ describe('TransactionSender Test', () => {
           const ntx = await transactionSender.sign(fakeWallet.id, tx, '1234', false)
 
           expect(ntx.witnesses[0]).toEqual(tx.witnesses[0])
+        })
+
+        it('preserves extra witnesses and includes them in the signature', async () => {
+          const txWithExtra = Transaction.fromObject(tx)
+          txWithExtra.witnesses = ['0x', '0xdeadbeef']
+          const ntx = await transactionSender.sign(fakeWallet.id, txWithExtra, '1234', false)
+
+          expect(ntx.witnesses).toHaveLength(2)
+          expect(ntx.witnesses[1]).toBe('0xdeadbeef')
+
+          // Independently compute the CKB sighash_all message including the extra witness
+          const hasher = new CKBHasher()
+          hasher.update(txWithExtra.computeHash())
+          const emptyWitnessBytes = bytes.bytify(serializeWitnessArgs(WitnessArgs.emptyLock().toSDK()))
+          hasher.update(Uint64LE.pack(emptyWitnessBytes.byteLength))
+          hasher.update(emptyWitnessBytes)
+          const extraWitnessBytes = bytes.bytify('0xdeadbeef')
+          hasher.update(Uint64LE.pack(extraWitnessBytes.byteLength))
+          hasher.update(extraWitnessBytes)
+          const signature = hd.key.signRecoverable(hasher.digestHex(), pathAndPrivateKey.privateKey)
+
+          expect(ntx.witnesses[0]).toBe(
+            serializeWitnessArgs({
+              lock: signature,
+              inputType: undefined,
+              outputType: undefined,
+            })
+          )
+        })
+
+        it('keeps inputType/outputType of a serialized WitnessArgs witness', async () => {
+          const txWithSerializedWitness = Transaction.fromObject(tx)
+          txWithSerializedWitness.witnesses = [serializeWitnessArgs(new WitnessArgs(undefined, '0x1234').toSDK())]
+          const ntx = await transactionSender.sign(fakeWallet.id, txWithSerializedWitness, '1234', false)
+
+          const signedWitness = WitnessArgs.deserialize(ntx.witnesses[0] as string)
+          expect(signedWitness.inputType).toBe('0x1234')
+          expect(signedWitness.lock).toBeDefined()
+        })
+
+        it('preserves the original witness when the lock is ignored', async () => {
+          const showMessageBoxMock = jest
+            .spyOn(dialog, 'showMessageBox')
+            .mockImplementation(() => Promise.resolve({ response: 1, checkboxChecked: true }))
+          const txWithRawWitness = Transaction.fromObject(tx)
+          txWithRawWitness.witnesses = ['0xdeadbeef']
+          txWithRawWitness.inputs[0].setLock(
+            Script.fromObject({
+              args: '0x' + '0'.repeat(40),
+              codeHash: '0x9bd7e06f3ecf4be0f2fcd2188b23f1b9fcc88e5d4b65a8637b17723bbda3cce8',
+              hashType: ScriptHashType.Type,
+            })
+          )
+          const ntx = await transactionSender.sign(fakeWallet.id, txWithRawWitness, '1234', false)
+
+          expect(ntx.witnesses[0]).toBe('0xdeadbeef')
+          showMessageBoxMock.mockRestore()
         })
       })
 
@@ -1249,6 +1308,39 @@ describe('TransactionSender Test', () => {
         expect(res.witnesses[0]).toBe(
           '0x810000001000000081000000810000006d00000000010102729a884056fed321daaca410d94a5d6425a6ca1f0fbd88910d2348d69da5a980f2376a7a1a04feb56b75ef075f1cb4a3e681846c7d8c6ad1575dc5889a2685df215dc566c346757d6d3d46b4201b38f55f87d381fc65e074c1292145fedda1e6d179e6b1052194e200'
         )
+      })
+
+      it('preserves extra witnesses and includes them in the signature', async () => {
+        const addresses = [
+          'ckt1qyq89x5ggpt0a5epm2k2gyxeffwkgfdxeg0s543mh4',
+          'ckt1qyqql0vgjyxjxjxknkj6nq8jxa485xsyl66sy7c5f6',
+        ]
+        const [multiArgs, multisigConfig] = createMultisigConfig(1, 1, addresses)
+        const addr = {
+          walletId: fakeWallet.id,
+          path: `m/44'/309'/0'/0/0`,
+          blake160: addressToScript(addresses[0]).args,
+          version: 'testnet',
+        }
+
+        const mockGAI = jest.fn()
+        mockGAI.mockReturnValue([addr])
+        transactionSender.getAddressInfos = mockGAI.bind(transactionSender)
+        const makeTx = () => {
+          const t = Transaction.fromObject(transactionObject)
+          t.inputs[0]!.setLock(SystemScriptInfo.generateMultiSignScript(multiArgs, SystemScriptInfo.MULTISIG_CODE_HASH))
+          return t
+        }
+        const tx = makeTx()
+        const txWithExtra = makeTx()
+        txWithExtra.witnesses = ['0x', '0xcafe']
+
+        const withoutExtra = await transactionSender.signMultisig(fakeWallet.id, tx, '1234', [multisigConfig])
+        const withExtra = await transactionSender.signMultisig(fakeWallet.id, txWithExtra, '1234', [multisigConfig])
+
+        expect(withExtra.witnesses).toHaveLength(2)
+        expect(withExtra.witnesses[1]).toBe('0xcafe')
+        expect(withExtra.witnesses[0]).not.toBe(withoutExtra.witnesses[0])
       })
 
       describe('m is 2', () => {
