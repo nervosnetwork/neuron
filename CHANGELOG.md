@@ -1,3 +1,12 @@
+# 0.211.0 (2026-12-28)
+
+### CKB Node & Light Client
+
+- [CKB@v0.211.0](https://github.com/nervosnetwork/ckb/releases/tag/v0.211.0) is now bundled and preconfigured in Neuron.
+- [CKB Light Client@v0.5.4](https://github.com/nervosnetwork/ckb-light-client/releases/tag/v0.5.4) was released on Jan. 2nd, 2026. This version of CKB Light Client is now bundled and preconfigured in Neuron.
+
+**Full Changelog**: https://github.com/nervosnetwork/neuron/compare/v0.210.1...v0.211.0
+
 # 0.210.1 (2026-12-23)
 
 ### CKB Node & Light Client
